@@ -1,0 +1,12 @@
+apiVersion: 1
+# Default contact point: posts to the backend (works with no credentials).
+# E-mail is NOT enabled by default - see contact-point-email.yml.example and the README.
+contactPoints:
+  - orgId: 1
+    name: cold-chain-webhook
+    receivers:
+      - uid: cc-webhook
+        type: webhook
+        settings:
+          url: http://backend:8000/alerts/grafana-webhook
+          httpMethod: POST

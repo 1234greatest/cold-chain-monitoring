@@ -1,0 +1,13 @@
+# To enable e-mail: set GF_SMTP_* and ALERT_EMAIL_TO in .env, then rename this file to
+# contact-point-email.yml AND change `receiver:` in notification-policy.yml to cold-chain-email.
+# Then run:  docker compose up -d --force-recreate grafana
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: cold-chain-email
+    receivers:
+      - uid: cc-email
+        type: email
+        settings:
+          addresses: ${ALERT_EMAIL_TO}
+          singleEmail: true

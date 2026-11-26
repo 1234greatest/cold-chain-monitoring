@@ -1,0 +1,250 @@
+# Five cold-chain alert rules (evaluated every 10s against TimescaleDB)
+apiVersion: 1
+groups:
+- orgId: 1
+  name: cold-chain-compliance
+  folder: Cold Chain
+  interval: 10s
+  rules:
+  - uid: cc-high-temp
+    title: High Temperature
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: cold-chain-tsdb
+      model:
+        refId: A
+        format: time_series
+        rawQuery: true
+        editorMode: code
+        rawSql: SELECT recorded_at AS time, vehicle_id AS metric, temperature::float AS value FROM telemetry WHERE $__timeFilter(recorded_at) ORDER BY 1
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 8
+        intervalMs: 1000
+        maxDataPoints: 43200
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severity: critical
+    annotations:
+      summary: '{{ $labels.metric }} temperature above 8C (currently {{ $values.B }})'
+  - uid: cc-low-temp
+    title: Low Temperature
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: cold-chain-tsdb
+      model:
+        refId: A
+        format: time_series
+        rawQuery: true
+        editorMode: code
+        rawSql: SELECT recorded_at AS time, vehicle_id AS metric, temperature::float AS value FROM telemetry WHERE $__timeFilter(recorded_at) ORDER BY 1
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 2
+        intervalMs: 1000
+        maxDataPoints: 43200
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severity: warning
+    annotations:
+      summary: '{{ $labels.metric }} temperature below 2C (currently {{ $values.B }})'
+  - uid: cc-offline
+    title: Vehicle Offline
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: cold-chain-tsdb
+      model:
+        refId: A
+        format: time_series
+        rawQuery: true
+        editorMode: code
+        rawSql: SELECT now() AS time, vehicle_id AS metric, COALESCE(EXTRACT(EPOCH FROM (now() - last_seen)), 0)::float AS value FROM vehicle_status WHERE last_seen IS NOT NULL
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 300
+        intervalMs: 1000
+        maxDataPoints: 43200
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severity: warning
+    annotations:
+      summary: '{{ $labels.metric }} has sent no telemetry for over 5 minutes'
+  - uid: cc-prolonged
+    title: Prolonged Temperature Violation
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: cold-chain-tsdb
+      model:
+        refId: A
+        format: time_series
+        rawQuery: true
+        editorMode: code
+        rawSql: SELECT now() AS time, vehicle_id AS metric, (CASE WHEN count(*) >= 10 AND bool_and(temperature > 8 OR temperature < 2) AND min(recorded_at) < now() - interval '270 seconds' THEN 1 ELSE 0
+          END)::float AS value FROM telemetry WHERE recorded_at > now() - interval '5 minutes' GROUP BY vehicle_id
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.5
+        intervalMs: 1000
+        maxDataPoints: 43200
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severity: critical
+    annotations:
+      summary: '{{ $labels.metric }} outside 2-8C for 5 consecutive minutes'
+  - uid: cc-recovery
+    title: Temperature Recovery
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: cold-chain-tsdb
+      model:
+        refId: A
+        format: time_series
+        rawQuery: true
+        editorMode: code
+        rawSql: SELECT now() AS time, vehicle_id AS metric, (CASE WHEN (array_agg(temperature ORDER BY recorded_at DESC))[1] BETWEEN 2 AND 8 AND bool_or(temperature > 8 OR temperature < 2) THEN 1 ELSE 0
+          END)::float AS value FROM telemetry WHERE recorded_at > now() - interval '10 minutes' GROUP BY vehicle_id
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: reduce
+        expression: A
+        reducer: last
+        settings:
+          mode: dropNN
+        intervalMs: 1000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.5
+        intervalMs: 1000
+        maxDataPoints: 43200
+    noDataState: OK
+    execErrState: Error
+    for: 0s
+    labels:
+      severity: info
+    annotations:
+      summary: '{{ $labels.metric }} returned to the 2-8C range after a violation'
